@@ -17,10 +17,10 @@ function magnitude(vec) {
 }
 
 function cosineSimilarity(a, b) {
-  const dot = dotProduct(a, b);
   const magA = magnitude(a);
   const magB = magnitude(b);
-  return dot / (magA * magB);
+  if (magA === 0 || magB === 0) return 0;
+  return dotProduct(a, b) / (magA * magB);
 }
 
 function findTopKSimilar(queryVector, candidates, k = 3, minScore = 0.5) {

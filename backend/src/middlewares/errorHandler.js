@@ -1,4 +1,5 @@
 const { HttpError } = require('../utils/httpError');
+const { isTransient } = require('../utils/retry');
 
 function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
@@ -13,6 +14,10 @@ function errorHandler(err, req, res, next) {
   if (err.status === 429 || err.status === 503) {
     console.error('Upstream busy:', err.message);
     return res.status(503).json({ error: 'The AI service is busy right now. Please try again in a minute.' });
+  }
+  if (isTransient(err)) {
+    console.error('Upstream unavailable:', err.message, err.cause?.code || '');
+    return res.status(503).json({ error: 'The AI service is unreachable or busy right now. Please try again in a minute.' });
   }
 
   console.error(err); // full details stay in the server log only
