@@ -1,5 +1,7 @@
 # DocQA (working title)
 
+![CI](https://github.com/Kunal1762/rag/actions/workflows/ci.yml/badge.svg)
+
 A Retrieval-Augmented Generation (RAG) backend with a small React frontend. Upload your own text documents, ask questions in plain language, and get answers grounded in those documents, with the exact source passages and similarity scores shown alongside every answer.
 
 Built as a learning project to understand RAG from first principles. The core pieces (chunking strategy, cosine similarity search, prompt design, retrieval evaluation) are implemented and measured by hand instead of hidden behind a framework, so every design decision can be explained and defended.
@@ -20,11 +22,12 @@ git clone https://github.com/Kunal1762/rag.git
 6. [API reference](#api-reference)
 7. [Design decisions and trade-offs](#design-decisions-and-trade-offs)
 8. [Evaluation](#evaluation)
-9. [Configuration](#configuration)
-10. [Setup and running](#setup-and-running)
-11. [Frontend](#frontend)
-12. [Known limitations](#known-limitations)
-13. [Roadmap](#roadmap)
+9. [Testing](#testing)
+10. [Configuration](#configuration)
+11. [Setup and running](#setup-and-running)
+12. [Frontend](#frontend)
+13. [Known limitations](#known-limitations)
+14. [Roadmap](#roadmap)
 
 ---
 
@@ -51,6 +54,8 @@ If nothing in your documents is similar enough to the question, the LLM is never
 | Answer generation | Google Gemini `gemini-flash-lite-latest` (`@google/genai`) |
 | Similarity search | Hand-written cosine similarity, in memory (no vector database yet) |
 | Frontend | React + Vite, plain CSS |
+| Tests | Jest (unit), Node's built-in test runner + Supertest + mongodb-memory-server (API) |
+| Delivery | Docker, Docker Compose, GitHub Actions |
 
 ---
 
@@ -100,46 +105,62 @@ The services are split deliberately:
 ```
 rag-project/
 ├── README.md
+├── docker-compose.yml                 # mongo + backend + frontend
+├── .env.example                       # GEMINI_API_KEY for docker compose
 ├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── ci.yml                     # backend tests + frontend build on every push
 ├── backend/
+│   ├── Dockerfile
+│   ├── .dockerignore
 │   ├── server.js                      # loads env, connects to MongoDB, starts the server
 │   ├── data/                          # local test texts (not committed)
-│   └── src/
-│       ├── app.js                     # middleware stack, routes, error handler
-│       ├── config/
-│       │   └── db.js                  # MongoDB connection
-│       ├── models/
-│       │   ├── document.model.js
-│       │   └── chunk.model.js
-│       ├── routes/
-│       │   ├── document.routes.js
-│       │   └── query.routes.js
-│       ├── controllers/
-│       │   ├── document.controller.js
-│       │   └── query.controller.js
-│       ├── services/
-│       │   ├── document.service.js    # ingest, list, delete
-│       │   ├── query.service.js       # retrieve + generate
-│       │   ├── chunking.service.js    # text -> chunks
-│       │   ├── embedding.service.js   # text -> vector (Gemini)
-│       │   ├── similarity.service.js  # cosine similarity, top-k
-│       │   └── llm.service.js         # context + question -> answer (Gemini)
-│       ├── middlewares/
-│       │   ├── validate.js            # Zod validation wrapper
-│       │   └── errorHandler.js        # maps errors to HTTP responses
-│       ├── validators/
-│       │   ├── document.validator.js
-│       │   └── query.validator.js
-│       ├── utils/
-│       │   ├── httpError.js           # error carrying an HTTP status
-│       │   └── retry.js               # retry with growing delay for transient failures
-│       └── tests/                     # manual test and evaluation scripts
-│           ├── eval-set.json          # questions + expected keywords
-│           ├── experiment.js          # chunk-size comparison harness
-│           ├── debug-query.js         # shows what a question retrieves and where the answer ranks
-│           ├── test-embedding.js
-│           └── test-similarity.js
+│   ├── src/
+│   │   ├── app.js                     # middleware stack, health check, routes, error handler
+│   │   ├── config/
+│   │   │   └── db.js                  # MongoDB connection
+│   │   ├── models/
+│   │   │   ├── document.model.js
+│   │   │   └── chunk.model.js
+│   │   ├── routes/
+│   │   │   ├── document.routes.js
+│   │   │   └── query.routes.js
+│   │   ├── controllers/
+│   │   │   ├── document.controller.js
+│   │   │   └── query.controller.js
+│   │   ├── services/
+│   │   │   ├── document.service.js    # ingest, list, delete
+│   │   │   ├── query.service.js       # retrieve + generate
+│   │   │   ├── chunking.service.js    # text -> chunks
+│   │   │   ├── embedding.service.js   # text -> vector (Gemini)
+│   │   │   ├── similarity.service.js  # cosine similarity, top-k
+│   │   │   └── llm.service.js         # context + question -> answer (Gemini)
+│   │   ├── middlewares/
+│   │   │   ├── validate.js            # Zod validation wrapper
+│   │   │   └── errorHandler.js        # maps errors to HTTP responses
+│   │   ├── validators/
+│   │   │   ├── document.validator.js
+│   │   │   └── query.validator.js
+│   │   ├── utils/
+│   │   │   ├── httpError.js           # error carrying an HTTP status
+│   │   │   └── retry.js               # retry with growing delay for transient failures
+│   │   └── tests/                     # manual evaluation and debugging scripts
+│   │       ├── eval-set.json          # questions + expected keywords
+│   │       ├── experiment.js          # chunk-size comparison harness
+│   │       ├── debug-query.js         # shows what a question retrieves and where the answer ranks
+│   │       ├── test-embedding.js
+│   │       └── test-similarity.js
+│   └── tests/                         # automated test suite (npm test)
+│       ├── helpers/
+│       │   ├── db.js                  # throwaway in-memory MongoDB
+│       │   ├── mocks.js               # fake modules + mock functions
+│       │   └── fakeEmbedding.js       # deterministic topic-based vectors
+│       ├── unit/                      # Jest: similarity, chunking, validators, retry
+│       └── api/                       # node:test + Supertest: documents, query, rate limit, health
 └── frontend/
+    ├── Dockerfile
+    ├── .dockerignore
     ├── .env                           # VITE_API_URL
     └── src/
         ├── api.js                     # all backend calls and error normalisation
@@ -284,7 +305,23 @@ Document 1 ────────< N Chunk
 - All request and response bodies are JSON. Maximum request body: 1 MB.
 - IDs are 24-character hexadecimal strings.
 - Successful responses return the data directly. Errors return `{ "error": "message" }`; validation errors add a `details` array.
-- Rate limits are per IP: 30 requests per minute overall, and 10 uploads per 10 minutes on `POST /documents`. Standard `RateLimit-*` headers are sent.
+- Rate limits are per IP: 30 requests per minute overall, and 10 uploads per 10 minutes on `POST /documents`. Standard `RateLimit-*` headers are sent. `GET /health` is not rate limited.
+
+### `GET /health`: liveness and database check
+
+Response `200` when the database connection is up:
+
+```json
+{ "status": "ok", "db": "connected" }
+```
+
+Response `503` when it is not:
+
+```json
+{ "status": "degraded", "db": "disconnected" }
+```
+
+Used by Docker's health check and suitable for hosting platforms' probes.
 
 ### `POST /documents`: add a document
 
@@ -427,7 +464,7 @@ A deliberate denormalization. Query responses show the title with every source, 
 
 ### Why embed everything before writing to the database?
 
-Ingestion makes one external API call per chunk, and any of them can fail. Embedding first and writing second means a failure leaves nothing behind. If the final write fails, the cleanup deletes chunks first, then the document.
+Ingestion makes one external API call per chunk, and any of them can fail. Embedding first and writing second means a failure leaves nothing behind. If the final write fails, the cleanup deletes chunks first, then the document. This ordering is used instead of a database transaction, because multi-document transactions need a replica set and the default Docker MongoDB is a standalone server.
 
 ### Why delete chunks before the document?
 
@@ -443,7 +480,7 @@ The model defaults to 3072 dimensions. 768 is 4x smaller to store and faster to 
 
 ### Why hand-written cosine similarity and no vector database?
 
-For v1 it keeps the mechanism visible: the whole search is about 20 lines and was verified against vectors with known answers (identical = 1, perpendicular = 0, opposite = -1). The cost is that every query loads all candidate chunks and compares them one by one, which is O(n). It is fine for hundreds to low thousands of chunks and will not scale far. Replacing it with a real vector index (MongoDB Atlas Vector Search or Postgres with pgvector) only means rewriting `similarity.service.js` and one query, because that logic is isolated.
+For v1 it keeps the mechanism visible: the whole search is about 20 lines and was verified against vectors with known answers (identical = 1, perpendicular = 0, opposite = -1). The cost is that every query loads all candidate chunks and compares them one by one, which is O(n). It is fine for hundreds to low thousands of chunks and will not scale far. Replacing it with a real vector index (MongoDB Atlas Vector Search or Postgres with pgvector) only means rewriting `similarity.service.js` and one query, because that logic is isolated. A zero-length vector returns a similarity of 0 instead of `NaN`, a bug found while writing the unit tests.
 
 ### Why both a similarity threshold and a prompt instruction?
 
@@ -454,7 +491,19 @@ They defend against different failures. The threshold stops obviously irrelevant
 - **Zod validation** rejects bad input at the edge with field-level messages, before any API calls are spent.
 - **One error handler** keeps error formats consistent and prevents provider error text (which can contain URLs and internals) from leaking to clients.
 - **Rate limits** protect the free-tier API quota. Uploads get a tighter limit because one upload triggers many embedding calls.
-- **Retry with growing delay** (up to 4 retries, waiting 2s, 4s, 6s, 8s) for rate-limit (429), overloaded (503) and network (`fetch failed`) errors, which are usually temporary.
+- **Retry with growing delay** (up to 4 retries, waiting 2s, 4s, 6s, 8s) for rate-limit (429), overloaded (503) and network (`fetch failed`) errors, which are usually temporary. Client errors such as 400 are never retried.
+
+### Why a `/health` endpoint?
+
+Docker Compose and hosting platforms need a cheap way to ask "is this service working?". The endpoint reports `503` when the database is disconnected, and it sits before the rate limiters so health probes never consume the request budget.
+
+### Why two test runners?
+
+Unit tests run in Jest. The API tests run on Node's built-in test runner. Under Jest 30, the MongoDB driver (Mongoose 9, driver 7.6, Node 24) sent an empty client handshake (`{}`), and the server rejected the connection with "Missing required sub-document 'driver' in the client metadata document". The same driver and server worked in plain Node. The exact cause inside Jest's sandbox was not isolated, so the API tests moved to a plain Node process, using the standalone `expect` and `jest-mock` packages so the assertions and mocks look the same. Gemini is replaced by putting stand-in modules into Node's `require` cache before the app loads, so no source code needed to change.
+
+### Why fake embeddings built from topics?
+
+In the API tests, text is turned into a vector by topic: text about the same topic gets an identical vector (similarity 1) and unrelated text gets an orthogonal one (similarity 0). That makes ranking, filtering, thresholds and per-document scoping fully deterministic. These tests check the plumbing, not semantic quality. Semantic quality is the job of the evaluation harness.
 
 ---
 
@@ -488,7 +537,7 @@ The harness tests retrieval only, with no LLM call, so it is cheap to re-run.
 4. **Similarity scores are not confidence.** In the 300-character run, one failed question had the highest top score of the whole run (0.85) while retrieving the wrong chunks.
 5. **The fixed 0.5 threshold is unreliable.** The BERT question scored 0.64 to 0.67 at every chunk size, well above the cutoff, so it was never rejected; the LLM's prompt instruction caught it instead. When every chunk is about the same topic, scores for relevant and irrelevant questions sit close together. A cutoff near 0.67 would separate everything measured so far, but with a margin of only a couple of hundredths, tuned on a handful of questions, so it would be fragile.
 
-**Caveats.** The eval set is small (one question is about 9 percentage points) and uses one paper. Keyword matching is a proxy, since a chunk containing the keyword is likely but not guaranteed to be the useful one. Larger chunks have a built-in advantage in Hit@3 because they contain more words, and top-3 of 1500-character chunks gives the LLM much more text than top-3 of 300-character chunks; a fairer comparison would hold the total context size constant.
+**Caveats.** The eval set is small (one question is about 9 percentage points) and uses one paper. Keyword matching is a proxy, since a chunk containing the keyword is likely but not guaranteed to be the useful one. Larger chunks have a built-in advantage in Hit@3 because they contain more words, and top-3 of 1500-character chunks gives the LLM much more text than top-3 of 300-character chunks; a fairer comparison would hold the total context size constant. Test data quality also matters: an early run was misleading because the uploaded text lacked the paper's abstract, so the system correctly answered from the only figure it had (41.0) while the abstract's figure (41.8) was missing. Validate the corpus before trusting an evaluation.
 
 **Reproducing.** Put a text file at `backend/data/attention.txt`, then from `backend/`:
 
@@ -497,7 +546,37 @@ node src/tests/experiment.js                  # runs the configured chunk sizes 
 node src/tests/debug-query.js "<question>" "<keyword>"   # shows the top chunks and where the keyword's chunk ranked
 ```
 
-`experiment.js` replaces the stored copy of the test document on every run. Set `TITLE` in the script to the title you use for it.
+`experiment.js` replaces the stored copy of the test document on every run. Set `TITLE` in the script to the title you use for it. These scripts call the real Gemini API, so they are not part of the automated test suite or CI.
+
+---
+
+## Testing
+
+```bash
+cd backend
+npm test          # unit tests (Jest), then API tests (Node test runner)
+```
+
+- **Unit tests** (`tests/unit`, Jest) cover cosine similarity (including the zero-vector case), top-k filtering, chunking, Zod validators and the retry helper.
+- **API tests** (`tests/api`) send real HTTP requests to the Express app with Supertest against a throwaway in-memory MongoDB (`mongodb-memory-server`). Gemini is replaced by fakes, so the tests cost nothing and are deterministic.
+- The first run downloads a MongoDB binary, which is cached afterwards.
+
+What the API tests prove:
+
+| Behavior | Test |
+|---|---|
+| Chunks are stored in order with correct document metadata | ingest creates ordered chunks |
+| Bad input returns a 400 that names the bad fields | validation |
+| A failed embedding leaves nothing in the database | writes nothing if embedding fails halfway |
+| Internal error details don't leak to clients | generic 500 body |
+| Document listing excludes the full text | list |
+| Deleting a document removes all its chunks and its retrievability | delete, deleted document no longer retrieved |
+| Nothing relevant means no LLM call | threshold path |
+| `documentId` limits the search to one document | scoped query |
+| Rate limiting returns 429 | rate limit |
+| Health reports degraded without a database and ok with one | health |
+
+**CI.** `.github/workflows/ci.yml` runs the backend tests and a production build of the frontend on every push and pull request.
 
 ---
 
@@ -519,6 +598,12 @@ PORT=3000
 VITE_API_URL=http://localhost:3000
 ```
 
+Root `.env` (only for Docker Compose; see `.env.example`):
+
+```
+GEMINI_API_KEY=your_key_here
+```
+
 Get a free Gemini key from [Google AI Studio](https://aistudio.google.com/app/apikey). `.env` files are git-ignored.
 
 ### Tunable values
@@ -538,7 +623,9 @@ Get a free Gemini key from [Google AI Studio](https://aistudio.google.com/app/ap
 
 ## Setup and running
 
-**Prerequisites:** Node.js 20+, a MongoDB database (a free Atlas cluster works), and a Gemini API key.
+**Prerequisites:** Node.js 20+, a MongoDB database (a free Atlas cluster works), and a Gemini API key. Docker is optional.
+
+### Local development
 
 ```bash
 # backend
@@ -554,7 +641,20 @@ npm install
 npm run dev          # UI on http://localhost:5173
 ```
 
-Quick check with curl:
+### With Docker
+
+```bash
+cp .env.example .env     # PowerShell: Copy-Item .env.example .env, then put your Gemini key in .env
+docker compose up --build
+```
+
+- Frontend: http://localhost:8080
+- API: http://localhost:3000
+- Health check: http://localhost:3000/health
+
+Compose starts MongoDB (with a persistent volume), waits for it to be healthy, then starts the backend and the frontend. The frontend's API address is baked in at build time through the `VITE_API_URL` build argument in `docker-compose.yml`. `docker compose down` stops everything, and `docker compose down -v` also deletes the database volume.
+
+### Quick check with curl
 
 ```bash
 curl -X POST http://localhost:3000/documents \
@@ -585,32 +685,32 @@ All backend calls go through `src/api.js`, which turns failures (including "serv
 - **No authentication or per-user data.** All documents are shared. A public deployment would let any visitor see, query and delete every document.
 - **Open CORS and per-IP rate limits.** If deployed behind a proxy, configure Express's `trust proxy` setting so the per-IP limits see real client IPs.
 - **Text only.** No PDF or Word parsing. PDF-extracted text can contain glued words and garbled tables, which hurts retrieval.
+- **Synchronous ingestion.** The upload request stays open while every chunk is embedded, so long documents are slow and risk request timeouts.
 - **Fixed similarity threshold** that does not reliably reject out-of-scope questions on topically homogeneous documents (see Evaluation).
 - **Characters, not structure, decide chunk boundaries.** Headings can be separated from their content.
 - **O(n) similarity search.** Every query loads and scans all candidate chunks.
 - **Pure vector search.** Weak at exact tokens such as numbers, identifiers and rare terms.
-- **Embedding calls aren't batched or cached.** Large uploads are slow, and re-uploading the same text re-embeds it.
+- **No duplicate detection, batching or embedding cache.** Re-uploading the same text re-embeds it.
 - **Two Gemini SDKs.** Embeddings use `@google/generative-ai`; generation uses `@google/genai`. The older SDK failed for generation with a misleading error, so the two should be consolidated.
 - **The LLM sometimes answers in markdown**, which the UI shows as plain text.
-- **No automated test suite yet.** Current checks are the manual scripts in `src/tests/`.
+- **The evaluation harness isn't in CI**, because it calls the real Gemini API and needs a key.
 
 ---
 
 ## Roadmap
 
-**Retrieval quality** (each change should be measured with the evaluation harness)
-- Gemini `taskType` (`RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for questions)
-- Neighbor expansion (the data model already supports it)
-- Hybrid search: keyword (BM25) plus vector, merged with reciprocal rank fusion
-- Reranking the top candidates before generation
-- Contextual chunks (LLM-written context prepended before embedding), parent-child retrieval, semantic chunking
-- A better rejection rule than a fixed threshold
-- A second evaluation document of a different type, so improvements must generalize
+Planned order:
 
-**Product and engineering**
-- Authentication and per-user data isolation
-- PDF and Word ingestion
-- A real vector index (Atlas Vector Search or pgvector)
-- Embedding cache and batched embedding
-- Unit and API tests, Docker, CI
-- Markdown rendering for answers, UI polish, a proper name
+1. **PDF and Word upload**, with text cleaning (repeated headers and footers, page numbers, hyphenation), page numbers on chunks for page-level citations, and type-aware chunking that uses real headings where a format has them.
+2. **A bigger evaluation set**: three document types (a PDF, a Word file, plain text) and about 40 questions, all ingested through the real pipeline.
+3. **Authentication and per-user isolation**, with tests proving one user can't see another's data.
+4. **Retrieval upgrades, measured one at a time** against the evaluation harness:
+   - Gemini `taskType` (`RETRIEVAL_DOCUMENT` for chunks, `RETRIEVAL_QUERY` for questions)
+   - Neighbor expansion (the data model already supports it)
+   - Hybrid search: keyword (BM25) plus vector, merged with reciprocal rank fusion
+   - Reranking the top candidates before generation
+   - Contextual chunks, parent-child retrieval, semantic chunking
+   - A better rejection rule than a fixed threshold
+5. **Operations**: asynchronous ingestion with a queue and status tracking, structured logging with per-stage latency and token usage, and a real vector index with a benchmark against the brute-force scan.
+
+Smaller items: consolidate the two Gemini SDKs, render markdown in answers, UI polish and a proper name.
