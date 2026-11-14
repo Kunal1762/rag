@@ -1,4 +1,4 @@
-# DocQA (working title)
+# NexusRAG
 
 ![CI](https://github.com/Kunal1762/rag/actions/workflows/ci.yml/badge.svg)
 
