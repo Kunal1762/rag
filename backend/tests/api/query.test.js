@@ -11,6 +11,8 @@ stubModule(require.resolve('../../src/services/embedding.service'), { embedText 
 stubModule(require.resolve('../../src/services/llm.service'), { askLLM });
 
 const app = require('../../src/app');
+const { as, A } = require('../helpers/session');
+const api = as(app, A);
 const db = require('../helpers/db');
 const { fakeVector } = require('../helpers/fakeEmbedding');
 
@@ -18,7 +20,7 @@ const TCP = 'Slow start begins with a small congestion window and doubles it eve
 const DNS = 'DNS translates domain names into IP addresses using a hierarchy of servers.';
 
 async function upload(title, text) {
-  const res = await request(app).post('/documents').send({ title, text });
+  const res = await api.post('/documents').send({ title, text });
   return res.body.documentId;
 }
 
@@ -37,7 +39,7 @@ describe('POST /query', () => {
     await upload('TCP notes', TCP);
     await upload('DNS notes', DNS);
 
-    const res = await request(app).post('/query').send({ question: 'What is slow start?' });
+    const res = await api.post('/query').send({ question: 'What is slow start?' });
 
     expect(res.status).toBe(200);
     expect(res.body.answer).toBe('mock answer');
@@ -51,7 +53,7 @@ describe('POST /query', () => {
   test('does not call the LLM when nothing is relevant', async () => {
     await upload('TCP notes', TCP);
 
-    const res = await request(app).post('/query').send({ question: 'What is the capital of France?' });
+    const res = await api.post('/query').send({ question: 'What is the capital of France?' });
 
     expect(res.status).toBe(200);
     expect(res.body.answer).toMatch(/couldn't find/i);
@@ -63,26 +65,26 @@ describe('POST /query', () => {
     const a = await upload('Doc A', TCP);
     await upload('Doc B', 'Congestion control keeps networks from collapsing under load.');
 
-    const all = await request(app).post('/query').send({ question: 'What is slow start?' });
+    const all = await api.post('/query').send({ question: 'What is slow start?' });
     expect(all.body.sources).toHaveLength(2);
 
-    const scoped = await request(app).post('/query').send({ question: 'What is slow start?', documentId: a });
+    const scoped = await api.post('/query').send({ question: 'What is slow start?', documentId: a });
     expect(scoped.body.sources).toHaveLength(1);
     expect(scoped.body.sources[0].documentTitle).toBe('Doc A');
   });
 
   test('a deleted document is no longer retrieved', async () => {
     const id = await upload('TCP notes', TCP);
-    await request(app).delete(`/documents/${id}`);
+    await api.delete(`/documents/${id}`);
 
-    const res = await request(app).post('/query').send({ question: 'What is slow start?' });
+    const res = await api.post('/query').send({ question: 'What is slow start?' });
     expect(res.body.sources).toEqual([]);
     expect(askLLM).not.toHaveBeenCalled();
   });
 
   test('rejects invalid input', async () => {
-    expect((await request(app).post('/query').send({ question: 'hi' })).status).toBe(400);
-    const bad = await request(app).post('/query').send({ question: 'What is DNS?', documentId: 'abc' });
+    expect((await api.post('/query').send({ question: 'hi' })).status).toBe(400);
+    const bad = await api.post('/query').send({ question: 'What is DNS?', documentId: 'abc' });
     expect(bad.status).toBe(400);
   });
 });

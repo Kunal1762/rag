@@ -11,6 +11,8 @@ stubModule(require.resolve('../../src/services/embedding.service'), { embedText 
 stubModule(require.resolve('../../src/services/llm.service'), { askLLM: fn() });
 
 const app = require('../../src/app');
+const { as, A } = require('../helpers/session');
+const api = as(app, A);
 const Chunk = require('../../src/models/chunk.model');
 const Document = require('../../src/models/document.model');
 const db = require('../helpers/db');
@@ -28,7 +30,7 @@ beforeEach(async () => {
 
 describe('POST /documents', () => {
   test('creates a document with ordered chunks', async () => {
-    const res = await request(app).post('/documents').send({ title: 'Notes', text: longText });
+    const res = await api.post('/documents').send({ title: 'Notes', text: longText });
     expect(res.status).toBe(201);
 
     const chunks = await Chunk.find({ documentId: res.body.documentId }).sort('chunkIndex').lean();
@@ -43,13 +45,13 @@ describe('POST /documents', () => {
   });
 
   test('rejects invalid input and names the bad fields', async () => {
-    const res = await request(app).post('/documents').send({});
+    const res = await api.post('/documents').send({});
     expect(res.status).toBe(400);
     expect(res.body.details.map(d => d.field).sort()).toEqual(['text', 'title']);
   });
 
   test('rejects malformed JSON', async () => {
-    const res = await request(app)
+    const res = await api
       .post('/documents')
       .set('Content-Type', 'application/json')
       .send('{"title": ');
@@ -62,7 +64,7 @@ describe('POST /documents', () => {
     embedText.mockReset();
     embedText.mockResolvedValueOnce(fakeVector('x')).mockRejectedValue(new Error('boom'));
 
-    const res = await request(app).post('/documents').send({ title: 'Notes', text: longText });
+    const res = await api.post('/documents').send({ title: 'Notes', text: longText });
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'Something went wrong' }); // no internals leaked
     expect(await Document.countDocuments()).toBe(0);
@@ -73,10 +75,10 @@ describe('POST /documents', () => {
 
 describe('GET /documents', () => {
   test('lists documents without their full text', async () => {
-    await request(app).post('/documents').send({ title: 'First', text: 'one two three' });
-    await request(app).post('/documents').send({ title: 'Second', text: 'four five six' });
+    await api.post('/documents').send({ title: 'First', text: 'one two three' });
+    await api.post('/documents').send({ title: 'Second', text: 'four five six' });
 
-    const res = await request(app).get('/documents');
+    const res = await api.get('/documents');
     expect(res.status).toBe(200);
     expect(res.body.map(d => d.title)).toEqual(['Second', 'First']); // newest first
     res.body.forEach(d => expect(d.text).toBeUndefined());
@@ -85,8 +87,8 @@ describe('GET /documents', () => {
 
 describe('DELETE /documents/:id', () => {
   test('removes the document and all its chunks', async () => {
-    const created = await request(app).post('/documents').send({ title: 'Notes', text: longText });
-    const res = await request(app).delete(`/documents/${created.body.documentId}`);
+    const created = await api.post('/documents').send({ title: 'Notes', text: longText });
+    const res = await api.delete(`/documents/${created.body.documentId}`);
 
     expect(res.status).toBe(200);
     expect(res.body.chunksDeleted).toBe(created.body.chunksCreated);
@@ -95,16 +97,16 @@ describe('DELETE /documents/:id', () => {
   });
 
   test('returns 404 for a document that is already gone or an invalid id', async () => {
-    const created = await request(app).post('/documents').send({ title: 'Notes', text: 'some text here' });
-    await request(app).delete(`/documents/${created.body.documentId}`);
+    const created = await api.post('/documents').send({ title: 'Notes', text: 'some text here' });
+    await api.delete(`/documents/${created.body.documentId}`);
 
-    expect((await request(app).delete(`/documents/${created.body.documentId}`)).status).toBe(404);
-    expect((await request(app).delete('/documents/not-an-id')).status).toBe(404);
+    expect((await api.delete(`/documents/${created.body.documentId}`)).status).toBe(404);
+    expect((await api.delete('/documents/not-an-id')).status).toBe(404);
   });
 });
 
 test('unknown routes return a JSON 404', async () => {
-  const res = await request(app).get('/nothing-here');
+  const res = await api.get('/nothing-here');
   expect(res.status).toBe(404);
   expect(res.body).toEqual({ error: 'Not found' });
 });

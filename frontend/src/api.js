@@ -1,12 +1,28 @@
 const BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+let memorySession; // fallback if localStorage is blocked
+
+function getSessionId() {
+  try {
+    let id = localStorage.getItem('docqa-session');
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem('docqa-session', id);
+    }
+    return id;
+  } catch {
+    memorySession = memorySession || crypto.randomUUID();
+    return memorySession;
+  }
+}
+
 async function request(path, options = {}) {
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
+  headers: { 'Content-Type': 'application/json', 'X-Session-Id': getSessionId() },
+  ...options,
+});
   } catch {
     throw new Error('Cannot reach the server. Is the backend running?');
   }

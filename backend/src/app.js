@@ -7,6 +7,7 @@ const rateLimit = require('express-rate-limit');
 const documentRoutes = require('./routes/document.routes');
 const queryRoutes = require('./routes/query.routes');
 const { errorHandler } = require('./middlewares/errorHandler');
+const { requireSession } = require('./middlewares/session');
 
 const app = express();
 
@@ -39,8 +40,8 @@ const uploadLimiter = rateLimit({
 app.use(generalLimiter);
 app.post('/documents', uploadLimiter); // runs first, then falls through to the router
 
-app.use('/documents', documentRoutes);
-app.use('/query', queryRoutes);
+app.use('/documents', requireSession, documentRoutes);
+app.use('/query', requireSession, queryRoutes);
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler); // must be last

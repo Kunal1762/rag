@@ -6,8 +6,11 @@ const chunkSchema = new mongoose.Schema({
   chunkIndex: { type: Number, required: true },
   text: { type: String, required: true },
   vector: { type: [Number], required: true },
+  ownerId: { type: String, required: true, index: true },
+  expiresAt: { type: Date, default: null },
 }, { timestamps: true });
 
 chunkSchema.index({ documentId: 1, chunkIndex: 1 }, { unique: true });
+chunkSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 module.exports = mongoose.model('Chunk', chunkSchema);

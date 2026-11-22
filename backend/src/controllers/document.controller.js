@@ -3,7 +3,7 @@ const { ingestDocument, listDocuments, deleteDocument } = require('../services/d
 async function createDocument(req, res, next) {
   try {
     const { title, text } = req.body;
-    const result = await ingestDocument(title, text);
+    const result = await ingestDocument(req.sessionId,title, text);
     res.status(201).json(result);
   } catch (err) {
     next(err);
@@ -12,7 +12,7 @@ async function createDocument(req, res, next) {
 
 async function getDocuments(req, res, next) {
   try {
-    res.status(200).json(await listDocuments());
+    res.status(200).json(await listDocuments(req.sessionId));
   } catch (err) {
     next(err);
   }
@@ -20,7 +20,7 @@ async function getDocuments(req, res, next) {
 
 async function removeDocument(req, res, next) {
   try {
-    const result = await deleteDocument(req.params.id);
+    const result = await deleteDocument(req.sessionId,req.params.id);
     if (!result) return res.status(404).json({ error: 'Document not found' });
     res.status(200).json(result);
   } catch (err) {

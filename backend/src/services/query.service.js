@@ -3,11 +3,13 @@ const { embedText } = require('./embedding.service');
 const { findTopKSimilar } = require('./similarity.service');
 const { askLLM } = require('./llm.service');
 const Chunk = require('../models/chunk.model');
+const { SAMPLE_OWNER } = require('../config/limits');
 
-async function answerQuestion(question, documentId) {
+async function answerQuestion(ownerId, question, documentId) {
   const questionVector = await embedText(question);
 
-  const filter = documentId ? { documentId } : {};
+  const filter = { ownerId: { $in: [ownerId, SAMPLE_OWNER] } };
+  if (documentId) filter.documentId = documentId;
   const allChunks = await Chunk.find(filter).lean();
 
   const topChunks = findTopKSimilar(questionVector, allChunks, 3);

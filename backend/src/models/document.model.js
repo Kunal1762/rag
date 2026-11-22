@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const documentSchema = new mongoose.Schema({
+  ownerId: { type: String, required: true, index: true },
   title: { type: String, required: true },
   text: { type: String, required: true },
   chunkSettings: {
@@ -9,6 +10,8 @@ const documentSchema = new mongoose.Schema({
     chunkOverlap: Number,
   },
   chunkCount: { type: Number, default: 0 },
+  expiresAt: { type: Date, default: null }, // null = never expires (sample documents)
 }, { timestamps: true });
 
+documentSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // MongoDB deletes the document after this date
 module.exports = mongoose.model('Document', documentSchema);
