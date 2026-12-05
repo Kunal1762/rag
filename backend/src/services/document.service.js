@@ -4,9 +4,10 @@ const { embedText } = require('./embedding.service');
 const Chunk = require('../models/chunk.model');
 const Document = require('../models/document.model');
 const { HttpError } = require('../utils/httpError');
+const { unlimited } = require('./quota.service');
 const { SAMPLE_OWNER, MAX_DOCS_PER_SESSION, SESSION_TTL_HOURS } = require('../config/limits');
 
-async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOverlap = 100 } = {}) {
+async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOverlap = 100 ,quota = unlimited} = {}) {
   const isSample = ownerId === SAMPLE_OWNER;
 
   // fail fast, before spending any embedding calls
@@ -19,6 +20,8 @@ async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOve
 
   const pieces = await chunkText(text, chunkSize, chunkOverlap);
   if (pieces.length === 0) throw new HttpError(400, 'Document has no content to index');
+
+  await quota.reserve(pieces.length);
 
   // embed everything BEFORE touching the database: if an API call fails, nothing was written
   const vectors = [];

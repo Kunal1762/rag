@@ -4,8 +4,10 @@ const { findTopKSimilar } = require('./similarity.service');
 const { askLLM } = require('./llm.service');
 const Chunk = require('../models/chunk.model');
 const { SAMPLE_OWNER } = require('../config/limits');
+const { unlimited } = require('./quota.service');
 
-async function answerQuestion(ownerId, question, documentId) {
+async function answerQuestion(ownerId, question, documentId,quota = unlimited) {
+   await quota.reserve(1); // embedding the question
   const questionVector = await embedText(question);
 
   const filter = { ownerId: { $in: [ownerId, SAMPLE_OWNER] } };
@@ -22,7 +24,8 @@ async function answerQuestion(ownerId, question, documentId) {
 }
 
   const context = topChunks.map(c => c.text).join('\n\n');
-
+ 
+  await quota.reserve(1);
   const answer = await askLLM(question, context);
 
   return {

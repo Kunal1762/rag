@@ -3,7 +3,7 @@ const { ingestDocument, listDocuments, deleteDocument } = require('../services/d
 async function createDocument(req, res, next) {
   try {
     const { title, text } = req.body;
-    const result = await ingestDocument(req.sessionId,title, text);
+    const result = await ingestDocument(req.sessionId,title, text,{ quota: req.quota });
     res.status(201).json(result);
   } catch (err) {
     next(err);

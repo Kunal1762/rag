@@ -8,11 +8,15 @@ const documentRoutes = require('./routes/document.routes');
 const queryRoutes = require('./routes/query.routes');
 const { errorHandler } = require('./middlewares/errorHandler');
 const { requireSession } = require('./middlewares/session');
+const { attachQuota } = require('./middlewares/quota');
 
 const app = express();
 
-app.use(cors());
+// behind a proxy (Render, etc.) req.ip would otherwise be the proxy's address for every visitor
+if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 
+const origins = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+app.use(cors(origins.length ? { origin: origins } : undefined)); // no CORS_ORIGINS set = open, fine for local dev
 app.get('/health', (req, res) => {
   const dbUp = mongoose.connection.readyState === 1;
   res.status(dbUp ? 200 : 503).json({ status: dbUp ? 'ok' : 'degraded', db: dbUp ? 'connected' : 'disconnected' });
@@ -40,8 +44,8 @@ const uploadLimiter = rateLimit({
 app.use(generalLimiter);
 app.post('/documents', uploadLimiter); // runs first, then falls through to the router
 
-app.use('/documents', requireSession, documentRoutes);
-app.use('/query', requireSession, queryRoutes);
+app.use('/documents', requireSession, attachQuota ,documentRoutes);
+app.use('/query', requireSession,attachQuota, queryRoutes);
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use(errorHandler); // must be last
