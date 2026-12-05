@@ -1,5 +1,5 @@
 const { ingestDocument, listDocuments, deleteDocument } = require('../services/document.service');
-
+const {ingestPdf}=require('../services/document.service')
 async function createDocument(req, res, next) {
   try {
     const { title, text } = req.body;
@@ -27,5 +27,14 @@ async function removeDocument(req, res, next) {
     next(err);
   }
 }
+async function uploadDocument(req, res, next) {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file received. Send one PDF in the "file" field.' });
+    const result = await ingestPdf(req.sessionId, req.file, req.body.title, { quota: req.quota });
+    res.status(201).json(result);
+  } catch (err) {
+    next(err);
+  }
+}
 
-module.exports = { createDocument, getDocuments, removeDocument };
+module.exports = { createDocument, getDocuments, removeDocument, uploadDocument };

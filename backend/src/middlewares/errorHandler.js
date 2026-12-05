@@ -1,5 +1,6 @@
 const { HttpError } = require('../utils/httpError');
 const { isTransient } = require('../utils/retry');
+const { MAX_UPLOAD_MB } = require('../config/limits');
 
 function errorHandler(err, req, res, next) {
   if (err.type === 'entity.parse.failed') {
@@ -20,6 +21,12 @@ function errorHandler(err, req, res, next) {
     return res.status(503).json({ error: 'The AI service is unreachable or busy right now. Please try again in a minute.' });
   }
 
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: `File too large (max ${MAX_UPLOAD_MB} MB)` });
+  }
+  if (err.name === 'MulterError') {
+    return res.status(400).json({ error: 'Invalid upload. Send one file in the "file" field.' });
+  }
   console.error(err); // full details stay in the server log only
   res.status(500).json({ error: 'Something went wrong' });
 }

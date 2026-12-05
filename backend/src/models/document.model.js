@@ -10,6 +10,12 @@ const documentSchema = new mongoose.Schema({
     chunkOverlap: Number,
   },
   chunkCount: { type: Number, default: 0 },
+  source: {
+    filename: String,
+    mimeType: String,
+    sizeBytes: Number,
+    pages: Number,
+  },
   expiresAt: { type: Date, default: null }, // null = never expires (sample documents)
 }, { timestamps: true });
 

@@ -44,6 +44,8 @@ const uploadLimiter = rateLimit({
 app.use(generalLimiter);
 app.post('/documents', uploadLimiter); // runs first, then falls through to the router
 
+app.post('/documents/upload', uploadLimiter);
+
 app.use('/documents', requireSession, attachQuota ,documentRoutes);
 app.use('/query', requireSession,attachQuota, queryRoutes);
 

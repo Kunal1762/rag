@@ -30,6 +30,7 @@ export default function DocumentList({ documents, onChanged }) {
             <div>
               <strong>{doc.title}</strong>
               <span className="muted"> · {doc.chunkCount} chunks</span>
+              <span className="muted"> · {doc.chunkCount} chunks{doc.source?.pages ? ` · ${doc.source.pages} pages` : ''}</span>
             </div>
             <button className="danger" disabled={busyId === doc._id} onClick={() => handleDelete(doc)}>
               {busyId === doc._id ? 'Deleting…' : 'Delete'}

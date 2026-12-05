@@ -17,12 +17,16 @@ function getSessionId() {
 }
 
 async function request(path, options = {}) {
+  const isForm = options.body instanceof FormData;
   let res;
   try {
     res = await fetch(`${BASE}${path}`, {
-  headers: { 'Content-Type': 'application/json', 'X-Session-Id': getSessionId() },
-  ...options,
-});
+      ...options,
+      headers: {
+        ...(isForm ? {} : { 'Content-Type': 'application/json' }), // the browser sets the multipart boundary itself
+        'X-Session-Id': getSessionId(),
+      },
+    });
   } catch {
     throw new Error('Cannot reach the server. Is the backend running?');
   }
@@ -34,6 +38,13 @@ async function request(path, options = {}) {
   }
   return data;
 }
+
+export const uploadPdf = (file, title) => {
+  const form = new FormData();
+  form.append('file', file);
+  if (title) form.append('title', title);
+  return request('/documents/upload', { method: 'POST', body: form });
+};
 
 export const listDocuments = () => request('/documents');
 

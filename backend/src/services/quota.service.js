@@ -10,7 +10,7 @@ async function add(key, units) {
   const update = { $inc: { count: units }, $setOnInsert: { expiresAt: new Date(Date.now() + 2 * DAY_MS) } };
   for (let attempt = 0; ; attempt++) {
     try {
-      const doc = await Usage.findOneAndUpdate({ key }, update, { upsert: true, new: true });
+      const doc = await Usage.findOneAndUpdate({ key }, update, { upsert: true, returnDocument: 'after' });
       return doc.count;
     } catch (err) {
       if (err.code === 11000 && attempt < 2) continue; // two first-ever requests raced to create the counter

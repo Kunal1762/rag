@@ -1,27 +1,38 @@
 const mongoose = require('mongoose');
 const { chunkText } = require('./chunking.service');
 const { embedText } = require('./embedding.service');
+const { unlimited } = require('./quota.service');
+const { extractPdfPages } = require('./extraction.service');
+const { cleanPages, buildDocument, assertUsableText, mapChunksToPages } = require('../utils/pdfText');
 const Chunk = require('../models/chunk.model');
 const Document = require('../models/document.model');
 const { HttpError } = require('../utils/httpError');
-const { unlimited } = require('./quota.service');
 const { SAMPLE_OWNER, MAX_DOCS_PER_SESSION, SESSION_TTL_HOURS } = require('../config/limits');
 
-async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOverlap = 100 ,quota = unlimited} = {}) {
+async function assertCanAddDocument(ownerId) {
+  if (ownerId === SAMPLE_OWNER) return;
+  const owned = await Document.countDocuments({ ownerId });
+  if (owned >= MAX_DOCS_PER_SESSION) {
+    throw new HttpError(403, `Demo limit reached: ${MAX_DOCS_PER_SESSION} documents per session. Delete one to add another.`);
+  }
+}
+
+async function ingestDocument(
+  ownerId,
+  title,
+  text,
+  { chunkSize = 1000, chunkOverlap = 100, quota = unlimited, pageStarts, source } = {}
+) {
   const isSample = ownerId === SAMPLE_OWNER;
 
-  // fail fast, before spending any embedding calls
-  if (!isSample) {
-    const owned = await Document.countDocuments({ ownerId });
-    if (owned >= MAX_DOCS_PER_SESSION) {
-      throw new HttpError(403, `Demo limit reached: ${MAX_DOCS_PER_SESSION} documents per session. Delete one to add another.`);
-    }
-  }
+  await assertCanAddDocument(ownerId); // fail fast, before spending any embedding calls
 
   const pieces = await chunkText(text, chunkSize, chunkOverlap);
   if (pieces.length === 0) throw new HttpError(400, 'Document has no content to index');
 
-  await quota.reserve(pieces.length);
+  await quota.reserve(pieces.length); // one unit per chunk, charged before any API call
+
+  const pages = pageStarts ? mapChunksToPages(text, pieces, pageStarts) : null;
 
   // embed everything BEFORE touching the database: if an API call fails, nothing was written
   const vectors = [];
@@ -33,6 +44,7 @@ async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOve
     ownerId,
     title,
     text,
+    source,
     expiresAt,
     chunkSettings: { strategy: 'recursive', chunkSize, chunkOverlap },
     chunkCount: pieces.length,
@@ -48,6 +60,7 @@ async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOve
         text: piece,
         vector: vectors[i],
         expiresAt,
+        ...(pages && pages[i]), // pageStart and pageEnd, only for PDFs
       }))
     );
   } catch (err) {
@@ -58,6 +71,22 @@ async function ingestDocument(ownerId, title, text, { chunkSize = 1000, chunkOve
   }
 
   return { documentId: doc._id, chunksCreated: pieces.length };
+}
+
+async function ingestPdf(ownerId, file, titleInput, { quota } = {}) {
+  await assertCanAddDocument(ownerId); // cheap check before the CPU-heavy parsing
+
+  const pages = cleanPages(await extractPdfPages(file.buffer));
+  const { text, pageStarts } = buildDocument(pages);
+  assertUsableText(text, pages.length);
+
+  const title = (titleInput || file.originalname.replace(/\.pdf$/i, '')).trim().slice(0, 200) || 'Untitled PDF';
+
+  return ingestDocument(ownerId, title, text, {
+    quota,
+    pageStarts,
+    source: { filename: file.originalname, mimeType: 'application/pdf', sizeBytes: file.size, pages: pages.length },
+  });
 }
 
 async function listDocuments(ownerId) {
@@ -81,4 +110,4 @@ async function deleteDocument(ownerId, id) {
   return { deleted: doc.title, chunksDeleted: deletedCount };
 }
 
-module.exports = { ingestDocument, listDocuments, deleteDocument };
+module.exports = { ingestDocument, ingestPdf, listDocuments, deleteDocument };

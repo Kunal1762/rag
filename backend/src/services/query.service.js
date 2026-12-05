@@ -33,6 +33,8 @@ async function answerQuestion(ownerId, question, documentId,quota = unlimited) {
     sources: topChunks.map(c => ({
       documentTitle: c.documentTitle,
       chunkIndex: c.chunkIndex,
+      pageStart: c.pageStart,
+      pageEnd: c.pageEnd,
       text: c.text,
       score: c.score,
     })),

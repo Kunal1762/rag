@@ -54,8 +54,9 @@ export default function AskPanel({ documents }) {
                 <details className="source" key={i}>
                   <summary>
                     {s.documentTitle}
-                    {s.chunkIndex !== undefined && ` · chunk ${s.chunkIndex}`}
-                    {` · score ${s.score.toFixed(2)}`}
+{s.chunkIndex !== undefined && ` · chunk ${s.chunkIndex}`}
+{s.pageStart && ` · p. ${s.pageStart}${s.pageEnd !== s.pageStart ? `–${s.pageEnd}` : ''}`}
+{` · score ${s.score.toFixed(2)}`}
                   </summary>
                   <p>{s.text}</p>
                 </details>

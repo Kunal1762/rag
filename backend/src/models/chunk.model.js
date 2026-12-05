@@ -7,6 +7,8 @@ const chunkSchema = new mongoose.Schema({
   text: { type: String, required: true },
   vector: { type: [Number], required: true },
   ownerId: { type: String, required: true, index: true },
+  pageStart: Number,
+  pageEnd: Number,
   expiresAt: { type: Date, default: null },
 }, { timestamps: true });
 
