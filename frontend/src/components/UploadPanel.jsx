@@ -4,7 +4,7 @@ import { createDocument, uploadPdf } from '../api';
 const MAX_CHARS = 100000;
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
 
-export default function UploadPanel({ onUploaded }) {
+export default function UploadPanel({ onUploaded,limitReached }) {
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [pdf, setPdf] = useState(null);
@@ -59,7 +59,8 @@ export default function UploadPanel({ onUploaded }) {
       />
       {!pdf && <div className="muted">{text.length.toLocaleString()} / {MAX_CHARS.toLocaleString()} characters</div>}
 
-      <button type="submit" disabled={loading}>{loading ? 'Indexing…' : 'Add document'}</button>
+      <button type="submit" disabled={loading || limitReached}>{loading ? 'Indexing…' : 'Add document'}</button>
+{limitReached && <p className="muted">Document limit reached. Delete one of yours to add another.</p>}
       {loading && <p className="muted">Embedding every chunk, this can take up to a minute for a long PDF.</p>}
       {message && <p className={message.type}>{message.text}</p>}
     </form>

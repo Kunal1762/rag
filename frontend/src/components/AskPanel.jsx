@@ -1,5 +1,13 @@
 import { useState } from 'react';
+import ReactMarkdown from 'react-markdown';
 import { askQuestion } from '../api';
+
+const SUGGESTIONS = [
+  'How does NexusRAG stop made-up answers?',
+  'What did the chunk size experiment find?',
+  'What is slow start in TCP congestion control?',
+  'Which techniques reduce overfitting in neural networks?',
+];
 
 export default function AskPanel({ documents }) {
   const [question, setQuestion] = useState('');
@@ -11,18 +19,27 @@ export default function AskPanel({ documents }) {
   // if the selected document was deleted, fall back to "all documents"
   const selectedId = documents.some(d => d._id === documentId) ? documentId : '';
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  async function ask(q) {
     setLoading(true);
     setError('');
     setResult(null);
     try {
-      setResult(await askQuestion(question, selectedId));
+      setResult(await askQuestion(q, selectedId));
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    ask(question);
+  }
+
+  function pickSuggestion(q) {
+    setQuestion(q);
+    ask(q);
   }
 
   return (
@@ -31,9 +48,17 @@ export default function AskPanel({ documents }) {
       <select value={selectedId} onChange={e => setDocumentId(e.target.value)}>
         <option value="">All documents</option>
         {documents.map(d => (
-          <option key={d._id} value={d._id}>{d.title}</option>
+          <option key={d._id} value={d._id}>{d.title}{d.sample ? ' (sample)' : ''}</option>
         ))}
       </select>
+
+      {!result && !loading && (
+        <div className="chips">
+          {SUGGESTIONS.map(s => (
+            <button type="button" key={s} className="chip" onClick={() => pickSuggestion(s)}>{s}</button>
+          ))}
+        </div>
+      )}
 
       <label>Question</label>
       <textarea value={question} onChange={e => setQuestion(e.target.value)} />
@@ -44,19 +69,22 @@ export default function AskPanel({ documents }) {
 
       {result && (
         <>
-          <h2>Answer</h2>
-          <p className="answer">{result.answer}</p>
+          <h3>Answer</h3>
+          <div className="answer">
+            <ReactMarkdown>{result.answer}</ReactMarkdown>
+          </div>
 
           {result.sources.length > 0 && (
             <>
-              <h2>Sources</h2>
+              <h3>Sources</h3>
               {result.sources.map((s, i) => (
                 <details className="source" key={i}>
                   <summary>
-                    {s.documentTitle}
-{s.chunkIndex !== undefined && ` · chunk ${s.chunkIndex}`}
-{s.pageStart && ` · p. ${s.pageStart}${s.pageEnd !== s.pageStart ? `–${s.pageEnd}` : ''}`}
-{` · score ${s.score.toFixed(2)}`}
+                    <span className="src-title">{s.documentTitle}</span>
+                    {s.pageStart && (
+                      <span className="pill">p. {s.pageStart}{s.pageEnd !== s.pageStart ? `–${s.pageEnd}` : ''}</span>
+                    )}
+                    <span className="pill">score {s.score.toFixed(2)}</span>
                   </summary>
                   <p>{s.text}</p>
                 </details>

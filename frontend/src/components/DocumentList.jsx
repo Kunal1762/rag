@@ -5,6 +5,9 @@ export default function DocumentList({ documents, onChanged }) {
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
 
+  // yours first, samples after (the sort is stable, so newest stays first within each group)
+  const ordered = [...documents].sort((a, b) => Number(a.sample) - Number(b.sample));
+
   async function handleDelete(doc) {
     if (!window.confirm(`Delete "${doc.title}"?`)) return;
     setBusyId(doc._id);
@@ -25,16 +28,20 @@ export default function DocumentList({ documents, onChanged }) {
     <>
       {error && <p className="error">{error}</p>}
       <ul className="doc-list">
-        {documents.map(doc => (
+        {ordered.map(doc => (
           <li key={doc._id}>
             <div>
               <strong>{doc.title}</strong>
-              <span className="muted"> · {doc.chunkCount} chunks</span>
-              <span className="muted"> · {doc.chunkCount} chunks{doc.source?.pages ? ` · ${doc.source.pages} pages` : ''}</span>
+              {doc.sample && <span className="badge">Sample</span>}
+              <div className="muted">
+                {doc.chunkCount} chunks{doc.source?.pages ? ` · ${doc.source.pages} pages` : ''}
+              </div>
             </div>
-            <button className="danger" disabled={busyId === doc._id} onClick={() => handleDelete(doc)}>
-              {busyId === doc._id ? 'Deleting…' : 'Delete'}
-            </button>
+            {!doc.sample && (
+              <button className="danger" disabled={busyId === doc._id} onClick={() => handleDelete(doc)}>
+                {busyId === doc._id ? 'Deleting…' : 'Delete'}
+              </button>
+            )}
           </li>
         ))}
       </ul>

@@ -58,3 +58,6 @@ export const askQuestion = (question, documentId) =>
     method: 'POST',
     body: JSON.stringify({ question, ...(documentId && { documentId }) }),
   });
+
+export const getConfig = () => request('/config');
+export const pingHealth = () => request('/health');

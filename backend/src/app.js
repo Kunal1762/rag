@@ -2,7 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
-
+const limits = require('./config/limits');
 
 const documentRoutes = require('./routes/document.routes');
 const queryRoutes = require('./routes/query.routes');
@@ -42,7 +42,16 @@ const uploadLimiter = rateLimit({
 });
 
 app.use(generalLimiter);
-app.post('/documents', uploadLimiter); // runs first, then falls through to the router
+app.post('/documents', uploadLimiter);
+ // runs first, then falls through to the router
+app.get('/config', (req, res) => {
+  res.json({
+    maxDocsPerSession: limits.MAX_DOCS_PER_SESSION,
+    sessionTtlHours: limits.SESSION_TTL_HOURS,
+    maxUploadMb: limits.MAX_UPLOAD_MB,
+    maxPdfPages: limits.MAX_PDF_PAGES,
+  });
+});
 
 app.post('/documents/upload', uploadLimiter);
 
